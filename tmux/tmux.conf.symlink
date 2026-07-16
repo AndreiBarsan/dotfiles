@@ -33,6 +33,8 @@ set -g status-left-length 100
 run-shell "powerline-daemon -q"
 source "$TMUX_POWERLINE_CONF" # Kills tmux functionaltiy on macOS.. why?
 run-shell "powerline-config tmux setup"   # Necessary on paperspace
+# Compact the window labels powerline just baked ('  0* | claude   ' -> ' 0*: claude ').
+run-shell "python3 ~/.dotfiles/tmux/compact_powerline_windows.py"
 
 set-option -g default-shell /bin/zsh
 set -g mode-keys vi
