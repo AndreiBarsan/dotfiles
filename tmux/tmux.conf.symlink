@@ -32,7 +32,9 @@ set -g status-left-length 100
 # Powerline support! (variable defined in 'env.sh' for portability)
 run-shell "powerline-daemon -q"
 source "$TMUX_POWERLINE_CONF" # Kills tmux functionaltiy on macOS.. why?
-run-shell "powerline-config tmux setup"   # Necessary on paperspace
+# Recomputes env.zsh-dependent powerline env (AWS/dstack theme) before setup,
+# since the server may start without a login-shell environment.
+run-shell "zsh ~/.dotfiles/tmux/powerline_tmux_setup.sh"
 # Compact the window labels powerline just baked ('  0* | claude   ' -> ' 0*: claude ').
 run-shell "python3 ~/.dotfiles/tmux/compact_powerline_windows.py"
 
