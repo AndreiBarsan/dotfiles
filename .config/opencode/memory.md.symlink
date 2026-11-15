@@ -118,6 +118,8 @@ decisions) does NOT live here — it goes in that machine's local notes
   split into two argv tokens, excluded nothing).
 - zsh shell wrapper mangles `[[ ]]` in one-liners → write multi-line scripts
   (see AGENTS.md)
+- zsh one-liners: unquoted `===`-style separators trigger `=cmd` expansion
+  (`zsh:1: == not found`) and abort the whole line — quote separators.
 - `swapon --show=NAME,USED` unsupported — use bare `swapon --show`
 - `... | head` masks the real exit code — capture to a file, check rc
 - `dmesg` denied as non-root (Operation not permitted)
@@ -137,3 +139,10 @@ decisions) does NOT live here — it goes in that machine's local notes
 - Big apt ops: full-screen confirmation dialogs **break under `tee`**
   (killed one op mid-transaction) → run without tee; read
   `/var/log/dpkg.log` + `/var/log/apt/history.log` afterwards.
+- Ubuntu initrds (noble AND resolute, observed 2026-11) are **multi-part
+  cpio**: an early section (CPU microcode) concatenated with the main
+  archive. `cpio -t < initrd` lists only the first part (≈5 entries) and
+  stops at the first TRAILER — use `unmkinitramfs <img> <dir>` (no `-o`
+  flag on older versions) for the full tree. Note: nvidia GPU `.ko` files
+  are NOT in a standard initrd (root is on NVMe) — they load from
+  `/lib/modules` after root mount, identically for every kernel.
