@@ -121,8 +121,8 @@ Preferences live in AGENTS.md; this file is facts and proven techniques.
 
 ### noble 24.04 upgrade (2026-11-14/15)
 - Plan-of-record: `~/work/ai-tools/scratch/noble-upgrade-runbook.md`
-  (Phases 0–3 + 4.1/4.2 done 2026-11-15; remaining: 4.3 refresh + upgrade
-  via APT::Get::Exclude, 4.4 verify, 4.5 optional).
+  (all phases done 2026-11-15; final state agent-verified live: sources dir
+  exact, docker 29.9.3 noble, driver 580.178.04 untouched, 0 upgradable).
 - Backups: `/mnt/data/backup/pre-noble-2026-11-14/` — home tar.zst (115G),
   etc tar.gz, package manifests.
 - doh behaviors observed: main sources → `ubuntu.sources` (deb822, noble);
@@ -140,8 +140,9 @@ Preferences live in AGENTS.md; this file is facts and proven techniques.
     alarm was /tmp cleanup between extracts).
 - llama serve restarted post-upgrade with `-c 76800 --spec-draft-n-max 3
   --chat-template-kwargs {"reasoning_effort":"high"}` (PID 14788 at the time;
-  it serves OpenCode — never pkill mid-session). Canonical flag set is
-  Andrei's call (old: `-c 81920 --spec-draft-n-max 2`).
+  it serves OpenCode — never pkill mid-session). Canonical set
+  (user-confirmed 2026-11-15): this one — the old `-c 81920
+  --spec-draft-n-max 2` OOMed a bit (KV + MTP on 24 GB).
 - Ollama: service disabled; install kept, models purged 2026-11-15 (~17G
   freed, `~/.ollama/models` emptied — only 48K of config/keys/backup left).
 
@@ -161,6 +162,14 @@ Preferences live in AGENTS.md; this file is facts and proven techniques.
 - `~/.dotfiles/script/install-ghostty.sh` is the generic installer; do NOT run
   it on this box (would clobber the wrapper scheme; its `install_gl_shim`
   doesn't exist). Full history: `~/work/ai-tools/notes/ghostty-ubuntu2204-nvidia.md`.
+
+### GNOME desktop icons = DING
+- On noble the desktop icons come from the DING extension
+  (`ding@rastersoft.com`; the `gnome-shell-extension-desktop-icons-ng`
+  package ships it). Schema `org.gnome.shell.extensions.ding` has per-icon
+  bool keys (`show-home`, `show-trash`, …) plus `icon-size`, `start-corner`,
+  `arrangeorder`. The running shell watches the keys — changes apply live.
+- 2026-11-15: `show-home` set to `false` (Hide Home icon, at Andrei's request).
 
 ## Tooling gotchas (this box)
 - `sudo printf ... >> /etc/file` fails (Permission denied): the `>>` is

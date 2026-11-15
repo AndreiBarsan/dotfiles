@@ -56,10 +56,10 @@ For everything else, just do it without asking.
   (not Ollama) with `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL`,
   `-ngl 99 -fa on -ctk q8_0 -ctv q8_0 --jinja`, and MTP speculative
   decoding: `--spec-type draft-mtp`.
-  Live serve (2026-11-15): `-c 76800 --spec-draft-n-max 3
-  --chat-template-kwargs {"reasoning_effort":"high"}`. Previous canonical set
-  was `-c 81920 --spec-draft-n-max 2` — which set is canonical is pending
-  Andrei's call; don't change the running serve unilaterally.
+  Canonical serve flags (user-confirmed 2026-11-15): `-c 76800
+  --spec-draft-n-max 3 --chat-template-kwargs {"reasoning_effort":"high"}` —
+  the old `-c 81920 --spec-draft-n-max 2` set was OOMing a bit (KV + MTP on
+  the 24 GB 3090), so don't raise `-c` back up.
 - Driver: 580.178.04 via `nvidia-driver-580` (2026-11-14, verified live on
   kernel 6.8.0-149; Ubuntu sunset the 570 branch — see memory.md). DKMS
   builds exist for both installed kernels (6.8.0-138, 6.8.0-149)
