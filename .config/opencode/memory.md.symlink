@@ -121,8 +121,8 @@ Preferences live in AGENTS.md; this file is facts and proven techniques.
 
 ### noble 24.04 upgrade (2026-11-14/15)
 - Plan-of-record: `~/work/ai-tools/scratch/noble-upgrade-runbook.md`
-  (Phases 0–3 done; Phase 4 = user sudo block: etc restores + apt sources +
-  upgrade with nvidia/cuda excludes).
+  (Phases 0–3 + 4.1/4.2 done 2026-11-15; remaining: 4.3 refresh + upgrade
+  via APT::Get::Exclude, 4.4 verify, 4.5 optional).
 - Backups: `/mnt/data/backup/pre-noble-2026-11-14/` — home tar.zst (115G),
   etc tar.gz, package manifests.
 - doh behaviors observed: main sources → `ubuntu.sources` (deb822, noble);
@@ -142,7 +142,8 @@ Preferences live in AGENTS.md; this file is facts and proven techniques.
   --chat-template-kwargs {"reasoning_effort":"high"}` (PID 14788 at the time;
   it serves OpenCode — never pkill mid-session). Canonical flag set is
   Andrei's call (old: `-c 81920 --spec-draft-n-max 2`).
-- Ollama disabled (service), binary + 17G models still on disk.
+- Ollama: service disabled; install kept, models purged 2026-11-15 (~17G
+  freed, `~/.ollama/models` emptied — only 48K of config/keys/backup left).
 
 ### Ghostty 1.3.1 (source-built, 2026-11-15)
 - 1.0.1 (jammy GTK 4.6.9 build) segfaults on noble's GTK runtime 4.14.2 →
@@ -165,6 +166,12 @@ Preferences live in AGENTS.md; this file is facts and proven techniques.
 - `sudo printf ... >> /etc/file` fails (Permission denied): the `>>` is
   performed by the USER's shell, not by sudo. Use `printf ... | sudo tee -a
   /etc/file` instead (hit live 2026-11-15, Phase 4 of the noble upgrade).
+- apt (2.8.4) has NO `--exclude` CLI flag: `apt upgrade --exclude 'x*'` dies
+  with "E: Command line option --exclude is not understood in combination
+  with the other options". Correct form:
+  `apt -o 'APT::Get::Exclude="pat1 pat2"' upgrade` (space-separated patterns,
+  quoted value). Verified 2026-11-15 via `upgrade -s` sim (docker stack +
+  libtbbmalloc2 in plan, nvidia* absent, 0 held back).
 - zsh shell wrapper mangles `[[ ]]` in one-liners → write multi-line scripts
   (see AGENTS.md)
 - `swapon --show=NAME,USED` unsupported — use bare `swapon --show`
