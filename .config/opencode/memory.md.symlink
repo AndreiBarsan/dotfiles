@@ -78,6 +78,25 @@ decisions) does NOT live here — it goes in that machine's local notes
 - The upgrade may purge old kernels it no longer supports (observed:
   5.15.0-203-generic gone with no rc entry) — check `dkms status` after.
 
+## Ubuntu 26.04 "resolute" mass migration, observed 2026-11-15
+- **sudo is split**: C `sudo` keeps only aux tools (sudoedit, *.ws);
+  `sudo-rs` (Rust) is the real tool. `/usr/bin/sudo` is an
+  `update-alternatives` link installed by their **postinsts** (sudo-rs
+  priority 50 beats C 40) → in a half-migrated state (both `iU`) the binary
+  is simply missing from disk (`command not found: sudo`). Workaround: run
+  `/usr/bin/sudo-rs` directly (same sudoers/PAM); `apt -f install` restores
+  the link.
+- File conflicts during mass migration: old `libopenmpi3t64` vs new
+  `libopenmpi40` on `libmpi.so.40` with **no Replaces/Conflicts/Breaks**
+  metadata → dpkg hard-fails the unpack and apt aborts the whole run
+  **pre-configure** (hundreds of pkgs left `iU`/`it`). Fix: dpkg-level
+  remove of the old package's full reverse-dep closure, then `apt -f
+  install` (runs the pending configure in dependency order).
+- A strict single-shot `apt upgrade` won't chew a full LTS→LTS graph (820
+  pkgs "Not upgrading" with healthy index, no holds/pins): force the root
+  blocker (libc6), then repeat `apt full-upgrade` passes until only
+  Pro-gated ESM leftovers remain.
+
 ## Linux / tooling gotchas
 - zswap counter semantics (kernel without ZSWAP_STATS/ZSMALLOC_STAT, e.g.
   Ubuntu 6.8): `stored_pages` works (needs sudo — /sys/kernel/debug/zswap is
@@ -106,3 +125,15 @@ decisions) does NOT live here — it goes in that machine's local notes
   commands
 - Zig build: system integrations toggle via `-fsys=<name>` /
   `-fno-sys=<name>` (`zig build -h`), NOT `-D<name>`
+- `apt-cache rdepends --installed <pkg>` only covers the **binary** name —
+  dependents on `Provides:` virtuals are missed. Before any surgical
+  `dpkg --remove`, also rdepends-check each Provides virtual (or compute the
+  closure iteratively). Hit live 2026-11-15: 6 libhdf5-openmpi packages
+  depended on the `libopenmpi3` virtual that binary-name rdepends hid.
+- apt **skips its entire configure phase if any unpack fails** → hundreds
+  of pkgs left `iU`/`it`, resolver locked (even `remove --simulate`
+  errors). Escape: dpkg-level remove of the conflicting package, then
+  `apt -f install`.
+- Big apt ops: full-screen confirmation dialogs **break under `tee`**
+  (killed one op mid-transaction) → run without tee; read
+  `/var/log/dpkg.log` + `/var/log/apt/history.log` afterwards.
