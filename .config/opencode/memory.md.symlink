@@ -105,9 +105,17 @@ decisions) does NOT live here — it goes in that machine's local notes
   (no `xsessions`/`x11-sessions` dirs) → first post-upgrade login lands on
   Wayland, no `.dmrc` needed; NVIDIA works out of the box (modeset=1 via
   stock modprobe conf).
-- GNOME 50 dropped DING: `gnome-shell-extension-desktop-icons-ng` isn't in
-  the 26.04 repos; upgrades leave orphan extension dirs under
-  `/usr/share/gnome-shell/extensions/` (inert cruft, safe to rm).
+- GNOME 50 dropped DING: old `gnome-shell-extension-*` packages (incl.
+  desktop-icons-ng) are gone from 26.04 repos; the Ubuntu replacements were
+  consolidated into ONE package, `gnome-shell-ubuntu-extensions` (Provides:
+  ubuntu-dock, desktop-icons-ng, appindicator, ubuntu-tiling-assistant) —
+  it installs automatically during the upgrade wave.
+- **Do NOT bulk-rm "orphan" dirs under /usr/share/gnome-shell/extensions/
+  after a release upgrade** (hit live 26.04): a consolidated/replaced
+  package may still own them, and they simply don't match the old
+  `gnome-shell-extension-*` package names. Verify ownership first —
+  `dpkg -S <dir>` / full-system `dpkg -V` — before rm'ing; repair with
+  `apt install --reinstall <pkg>` if already done.
 
 ## dracut (26.04 initrd tool — replaced initramfs-tools)
 - `dracut --regenerate-all` scans every dir under `/usr/lib/modules`.
