@@ -5,22 +5,26 @@
   ],
   "compaction": {
       "auto": true,
-      "keep": { "tokens": 20000 }
+      "keep": { "tokens": 18000 }
   },
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "llamacpp", "effect": "allow" }
+  ],
   "provider": {
       "llamacpp": {
             "npm": "@ai-sdk/openai-compatible",
             "name": "llama.cpp (local)",
             "options": {
-                    "baseURL": "http://127.0.0.1:9931",
+                    "baseURL": "http://127.0.0.1:40321",
                     "apiKey": "sk-dummy"
                   },
             "models": {
                     "local-coder": {
                               "name": "Local Coding Model",
                               "limit": {
-                                          "context": 76800,
-                                          "output": 8192
+                                          "context": 76080,
+                                          "output": 15000,
                                         }
                             }
                   }
