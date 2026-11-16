@@ -96,6 +96,33 @@ decisions) does NOT live here — it goes in that machine's local notes
   pkgs "Not upgrading" with healthy index, no holds/pins): force the root
   blocker (libc6), then repeat `apt full-upgrade` passes until only
   Pro-gated ESM leftovers remain.
+- **apt 3.2.x's default solver is all-or-nothing**: `APT::Solver "3.0"`
+  (new default on 26.04) bails on the ENTIRE transaction if one package is
+  unsolvable (hit live: 1 pkg killed all 389). Workaround:
+  `apt -o APT::Solver=internal …` (legacy solver, per-pkg decisions), then
+  fix the one package.
+- **26.04 `ubuntu-session` is Wayland-only**: no X11 session option ships
+  (no `xsessions`/`x11-sessions` dirs) → first post-upgrade login lands on
+  Wayland, no `.dmrc` needed; NVIDIA works out of the box (modeset=1 via
+  stock modprobe conf).
+- GNOME 50 dropped DING: `gnome-shell-extension-desktop-icons-ng` isn't in
+  the 26.04 repos; upgrades leave orphan extension dirs under
+  `/usr/share/gnome-shell/extensions/` (inert cruft, safe to rm).
+
+## dracut (26.04 initrd tool — replaced initramfs-tools)
+- `dracut --regenerate-all` scans every dir under `/usr/lib/modules`.
+  Zombie trees from long-purged kernels (after several LTS upgrades; `rc`
+  kernel pkgs leave depmod-regenerated `modules.*` indexes with no .ko)
+  produce a libkmod parse-error wall and hard failures. Clean up first:
+  rm orphan `/usr/lib/modules/<ver>` dirs + `apt purge` the `rc` `linux-*`
+  pkgs.
+- Won't overwrite an existing initrd without `--force`.
+- Logs to **stderr** and is **silent on success** → run `dracut … 2>&1 |
+  tee log`; empty log + fresh initrd timestamps = success.
+- "Can't write to /boot/efi/<hash>/<kernel>" = its EFI-UKI-install step
+  (doesn't mkdir the ESP dir). Red herring on machines that boot
+  shim → GRUB → classic vmlinuz+initrd (no UKI) — verify with
+  `find /boot/efi` + `grub.cfg` before chasing it.
 
 ## Linux / tooling gotchas
 - zswap counter semantics (kernel without ZSWAP_STATS/ZSMALLOC_STAT, e.g.
@@ -146,3 +173,9 @@ decisions) does NOT live here — it goes in that machine's local notes
   flag on older versions) for the full tree. Note: nvidia GPU `.ko` files
   are NOT in a standard initrd (root is on NVMe) — they load from
   `/lib/modules` after root mount, identically for every kernel.
+- **Keep a process stack alive across a GDM/desktop restart:** before
+  `systemctl stop gdm`, move the app-scope PIDs into a fresh cgroup under a
+  long-lived unit (mkdir under `user@UID.service/app.slice/`, write PIDs to
+  its `cgroup.procs`), stop the desktop, reattach. Caveat: with
+  `linger=no`, `user@UID.service` dies when the last TTY logs out — keep a
+  TTY logged in (or `loginctl enable-linger`) before long absences.
