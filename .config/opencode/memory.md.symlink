@@ -19,6 +19,57 @@ decisions) does NOT live here — it goes in that machine's local notes
   the inherited PATH may resolve an older node first (hit live: node v18
   ahead of v26)
 - Config changes hot-reload (TUI included) — never tell the user to restart
+- **Hard-disable all but local models:** top-level `policies` (V2 policy engine) —
+  `{ "action": "provider.use", "resource": "*", "effect": "deny" }` + an explicit
+  `{ "action": "provider.use", "resource": "<provider>", "effect": "allow" }`.
+  `resource: "*"` is the wildcard; verify live by checking the served model catalog
+  after reload (only the allowed provider should appear).
+- **Background-service model:** `opencode run` is a client that talks to a per-user
+  *managed service* (a background server). In current builds the port/password live
+  in `~/.config/opencode/service.json` (set via `opencode service set port <n>`);
+  runtime state (url/pid/password) is in `~/.local/state/opencode/service.json`.
+  `opencode serve --service` is the headless server form.
+- **Sandboxing gotcha (yolobox / docker, `--network host`):** the in-box managed
+  service and the host managed service both default to the same port (49374) → the
+  box's bind collides → in-box runs hang. Fix: give the box its own service port.
+- **yolobox `--opencode-config` re-copies host `~/.config/opencode/*` into the box on
+  EVERY launch**, overwriting the box's own `service.json` (wiping a box-local port).
+  Persisting a box-local port therefore means not using `--opencode-config`, or
+  re-asserting the port after each copy (a wrapper does this).
+- The in-box opencode can be a **different version** than the host's (hit: box v2.1.4
+  vs host v2.2.6) and its binary is minified JS — `strings` greps for mechanisms are
+  unreliable. Trust `--help` and live behavior, not binary strings.
+
+## glvnd / EGL under XWayland
+- glvnd honors ONLY the **double**-underscore env vars: `__EGL_VENDOR_LIBRARY_FILENAMES`,
+  `__GLX_VENDOR_LIBRARY_NAME`. The single-underscore forms are no-ops (verified via
+  `strings` on the glvnd lib).
+- Under XWayland + NVIDIA, GL apps that init EGL before GLX (e.g. xscreensaver's GL
+  savers) get dispatched by glvnd to the nvidia ICD, whose `libnvidia-egl-xlib`
+  **segfaults** on some drivers (580.178.04; kernel trap in dmesg).
+- Fix: force the mesa ICD for EGL →
+  `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json`.
+  Mesa EGL then fails *gracefully* ("failed to create dri2 screen" — benign warning)
+  and the app falls back to nvidia GLX, which renders fine under XWayland.
+
+## btrfs / storage
+- btrfs has **no native block dedup** (absent in btrfs-progs 6.17 / kernel 7.0).
+  Safe equivalent = file-level content dedup via reflinks (FICLONE). Pattern:
+  size-bucket → SHA-256 → replace duplicates with reflinked clones (never unlink;
+  preserve mode/atime/mtime); keep a hash DB (sqlite) so reruns are incremental;
+  exclude backup/immutable dirs; isolate per-file errors (RO snapshots, root-owned).
+- **Kernel 7.x changed the FICLONE `_IOC` layout**: now `_IOW(0x94,9,int)` =
+  0x40049409 (classic ≤6.x was 0x40940904). Tools that ioctl FICLONE by magic number
+  must try **both** (verified against local headers). FICLONERANGE = 0x4020940d.
+
+## GNOME / Wayland display
+- GNOME pins per-connector display modes in `~/.config/monitors.xml` (one
+  `<configuration>` per connector+layout ever applied; `DP-0..4` names shuffle with
+  the physical port). A pinned mode applies at the next login. Verify the *applied*
+  rate via D-Bus `org.gnome.Mutter.DisplayConfig` (`GetCurrentState` /
+  `GetResources`), NOT `xrandr` — under XWayland `xrandr` under-reports the mode list
+  (can show only ~60 Hz entries) and the Xauthority is the dotfile
+  `/run/user/UID/.mutter-Xwaylandauth.*` (a bare `ls | grep xwayland` misses it).
 
 ## Powerline
 - Canonical install = pipx venv (python 3.10 inside venv); script:
