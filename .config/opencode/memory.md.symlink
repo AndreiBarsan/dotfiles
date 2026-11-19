@@ -221,6 +221,10 @@ decisions) does NOT live here — it goes in that machine's local notes
   matches found: ...`) — quote the pattern, or `setopt null_glob` in scripts.
 - `swapon --show=NAME,USED` unsupported — use bare `swapon --show`
 - `... | head` masks the real exit code — capture to a file, check rc
+- `comm`/`join` assume **byte (C) collation**: piping `sort` output in a
+  UTF-8 locale makes `comm` fail "file is not in sorted order" → use
+  `LC_ALL=C sort` on both inputs (or avoid sorting: `diff` two stable
+  chronological logs directly).
 - `dmesg` denied as non-root (Operation not permitted)
 - pgrep/pkill self-match: bracket trick `powerline[-]daemon` in manual
   commands
