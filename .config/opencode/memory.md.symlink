@@ -70,6 +70,11 @@ decisions) does NOT live here — it goes in that machine's local notes
   `GetResources`), NOT `xrandr` — under XWayland `xrandr` under-reports the mode list
   (can show only ~60 Hz entries) and the Xauthority is the dotfile
   `/run/user/UID/.mutter-Xwaylandauth.*` (a bare `ls | grep xwayland` misses it).
+- DisplayConfig D-Bus details: `busctl --user call` (session bus, not
+  system); `GetCurrentState` takes **no args** — passing a signature like
+  `"ii" 1 1` fails ("Type of message, (ii), does not match expected
+  type ()"). `who` does NOT list Wayland sessions (TTYs only) — use
+  `loginctl list-sessions` for seat/type.
 
 ## Powerline
 - Canonical install = pipx venv (python 3.10 inside venv); script:
@@ -118,6 +123,12 @@ decisions) does NOT live here — it goes in that machine's local notes
   only a real regression justifies jumping to a .run installer.
 - Orphaned `linux-headers-<old-kernel>` packages are often apt-mark manual →
   autoremove won't clean them; optional manual purge.
+- LLM-serving VRAM budget: the display stack (Wayland compositor + driver +
+  refresh rate) consumes real VRAM, and its footprint can grow across driver
+  branches / refresh bumps — a context size that fit on an older branch can
+  OOM on a newer one (hit: `-c` 81920→76080→75000 drift across 580→595 +
+  120 Hz). Check `nvidia-smi` free VRAM before raising context; a
+  conservative `-c` is the safe default.
 
 ## Ubuntu dist-upgrade (do-release-upgrade), observed 24.04 2026-11-14/15
 - Main sources → `ubuntu.sources` (deb822); every third-party `.list` renamed
@@ -206,6 +217,8 @@ decisions) does NOT live here — it goes in that machine's local notes
   (see AGENTS.md)
 - zsh one-liners: unquoted `===`-style separators trigger `=cmd` expansion
   (`zsh:1: == not found`) and abort the whole line — quote separators.
+- zsh: a **non-matching unquoted glob aborts the whole line** (`zsh:1: no
+  matches found: ...`) — quote the pattern, or `setopt null_glob` in scripts.
 - `swapon --show=NAME,USED` unsupported — use bare `swapon --show`
 - `... | head` masks the real exit code — capture to a file, check rc
 - `dmesg` denied as non-root (Operation not permitted)
@@ -238,3 +251,8 @@ decisions) does NOT live here — it goes in that machine's local notes
   its `cgroup.procs`), stop the desktop, reattach. Caveat: with
   `linger=no`, `user@UID.service` dies when the last TTY logs out — keep a
   TTY logged in (or `loginctl enable-linger`) before long absences.
+- Verify config changes via the tool's **effective** config query (e.g.
+  `ghostty +show-config`), not from memory or an earlier doc bullet — a
+  setting believed added can be absent from the real file (lost in a
+  rewrite; hit: "keybind added via extension" with no extension ever
+  backing it).

@@ -64,6 +64,9 @@ For everything else, just do it without asking.
   CUDA change in that session — risk of breaking the system or GPU
   acceleration. During routine apt upgrades, exclude `nvidia*` / `cuda*` /
   `libcu*` / `libnv*` packages and report what was skipped.
+- Driver-branch decisions (e.g. R580 → R595) are andrei's call, made
+  explicitly in-session; run the trial with a runbook + rollback in
+  `scratch/`, then record the resident branch in the machine notes.
 
 ## OpenCode TUI
 - A single accidental `Ctrl-C` must never kill a live session. `cli.json`
