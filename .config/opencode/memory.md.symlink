@@ -39,6 +39,15 @@ decisions) does NOT live here — it goes in that machine's local notes
 - The in-box opencode can be a **different version** than the host's (hit: box v2.1.4
   vs host v2.2.6) and its binary is minified JS — `strings` greps for mechanisms are
   unreliable. Trust `--help` and live behavior, not binary strings.
+- **Compaction failure mode:** when the summary request exceeds the provider's
+  `limit.output`, the session hard-fails (`Session.StepFailedError: Compaction
+  summary reached the output token limit`) — there is NO auto-truncate or
+  re-compact. Mitigation knobs (docs: opencode.ai/docs/compaction): smaller
+  `compaction.keep.tokens` (less input to summarize), `compaction.buffer`
+  (e.g. `"25%"` — start compaction earlier, before context is fully full), and a
+  larger provider `limit.output` (headroom for the summary itself). With high
+  reasoning-effort local models, summaries burn output budget on thinking —
+  budget output accordingly.
 
 ## glvnd / EGL under XWayland
 - glvnd honors ONLY the **double**-underscore env vars: `__EGL_VENDOR_LIBRARY_FILENAMES`,
@@ -260,3 +269,23 @@ decisions) does NOT live here — it goes in that machine's local notes
   setting believed added can be absent from the real file (lost in a
   rewrite; hit: "keybind added via extension" with no extension ever
   backing it).
+
+## llama.cpp (unified 1.x CLI)
+- Subcommands are `llama serve` / `llama cli` — NOT `llama-cli`/`llama-server`
+  (those are separate binaries in the release tarball; the single-file 1.x build
+  uses subcommands). `llama cli -p "prompt"` runs one-shot and prints
+  `[ Prompt: X t/s | Generation: Y t/s ]`.
+- `llama cli` internally binds a transient loopback port during generation
+  (harmless — shows in `ss -tlnp` with the llama PID; don't mistake it for a
+  server).
+- CPU-only 27B Q4_K_XL on 16 cores ≈ 0.1 t/s generation (2.2 t/s prompt) →
+  at this scale, GPU-or-nothing; CPU is only for smoke tests, not inference.
+
+## GGUF (v3) format
+- GGUF v3 is all little-endian **including the u64 string lengths**; 24-byte
+  header. Empirically pinned by parsing a 17.7 GB model with a hand-rolled
+  Python reader (worked first-try after the u64 fix). ggml_type map (partial):
+  F32=0, BF16=30, Q4_K=12, Q5_K=13, Q6_K=14, IQ4_XS=23.
+- A drop-in model check = compare tensor count + the MTP head names
+  (`blk.N.nextn.*`) against a known-good local model; if the tensor layout
+  matches, flags like `--spec-type draft-mtp` carry over unchanged.
