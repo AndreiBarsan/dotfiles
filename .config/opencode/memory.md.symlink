@@ -203,6 +203,22 @@ decisions) does NOT live here — it goes in that machine's local notes
   shim → GRUB → classic vmlinuz+initrd (no UKI) — verify with
   `find /boot/efi` + `grub.cfg` before chasing it.
 
+## ufw (host firewall)
+- ufw gates **inbound only** (default input policy DROP, output ACCEPT);
+  conntrack auto-allows ESTABLISHED/RELATED replies to your own outbound
+  flows → any *client* app is unaffected (browser HTTPS, **DoH** — it's
+  just outbound HTTPS, git, apt, mDNS discovery). Only *inbound listeners*
+  need rules; check `ss -tlnp` + `ss -ulnp` first.
+- Source-restricted rules are what a hardened sshd can't do:
+  `ufw allow from <lan-subnet> to any port <p> proto tcp` (SSH from LAN
+  only). Tailscale's tailscale0 passes through ufw like any interface —
+  inbound from the tailnet (100.64.0.0/10) needs its own rule when enabled.
+- Known-impact edges: WebRTC P2P may degrade to TURN relay (calls still
+  work); docker + FORWARD=DROP fight (add per-published-port rules when
+  containers run); `sudo ufw disable` is instant rollback (rules persist in
+  `/etc/ufw/user.rules`); `sudo ufw logging on` drops rejects to syslog for
+  diagnosis. Non-root can't even read `ufw status`.
+
 ## Linux / tooling gotchas
 - zswap counter semantics (kernel without ZSWAP_STATS/ZSMALLOC_STAT, e.g.
   Ubuntu 6.8): `stored_pages` works (needs sudo — /sys/kernel/debug/zswap is
