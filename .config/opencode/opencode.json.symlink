@@ -5,7 +5,8 @@
   ],
   "compaction": {
       "auto": true,
-      "keep": { "tokens": 18000 }
+      "keep": { "tokens": 12000 },
+      "buffer": "25%"
   },
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
@@ -23,8 +24,8 @@
                     "local-coder": {
                               "name": "Local Coding Model",
                               "limit": {
-                                          "context": 76080,
-                                          "output": 15000,
+                                          "context": 72000,
+                                          "output": 16000,
                                         }
                             }
                   }
