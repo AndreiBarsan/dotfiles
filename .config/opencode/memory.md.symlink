@@ -286,6 +286,16 @@ decisions) does NOT live here — it goes in that machine's local notes
   rewrite; hit: "keybind added via extension" with no extension ever
   backing it).
 
+## SVG rasterization (pixel-exact verification)
+- ImageMagick's `magick`/`convert` SVG rendering is **approximate**: its
+  internal renderer drops stroke-only `<path>` elements (stroke-drawn
+  elements silently vanish) — never use it to visually verify SVGs.
+- Pixel-exact: `rsvg-convert` (`sudo apt install librsvg2-bin`):
+  `rsvg-convert in.svg -o out.png`.
+- Zero-install equivalent, also pixel-exact:
+  `uvx --from cairosvg cairosvg in.svg -o out.png -b '#0d1117'` — the CLI
+  takes a positional input + `-o` (bare `cairosvg in.svg out.svg` fails).
+
 ## llama.cpp (unified 1.x CLI)
 - Subcommands are `llama serve` / `llama cli` — NOT `llama-cli`/`llama-server`
   (those are separate binaries in the release tarball; the single-file 1.x build
