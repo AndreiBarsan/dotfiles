@@ -1,0 +1,12 @@
+# Ghostty 1.4.0 (built from source 2026-11-15; see ~/work/ai-tools/notes/marcel-linux.md)
+# Streamlined: small font, tab bar only when multiple tabs.
+# Full defaults: `ghostty +show-config --default`
+
+# default is 12
+font-size = 8
+
+# default is auto (tab bar appears when a window has more than one tab)
+window-show-tab-bar = never
+
+# new-tab keybind (default is ctrl+shift+t)
+keybind = ctrl+alt+t=new_tab
