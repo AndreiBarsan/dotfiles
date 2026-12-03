@@ -676,7 +676,7 @@
   },
   "github.copilot.editor.enableAutoCompletions": true,
   "githubPullRequests.pullBranch": "never",
-  "workbench.colorTheme": "Default Light Modern",
+  "workbench.colorTheme": "Light Modern",
   "git.blame.editorDecoration.enabled": false,
   "workbench.editor.empty.hint": "hidden",
   "terminal.integrated.defaultProfile.linux": "zsh",

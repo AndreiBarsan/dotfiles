@@ -3,10 +3,13 @@
 # Full defaults: `ghostty +show-config --default`
 
 # default is 12
-font-size = 8
+font-size = 9
 
 # default is auto (tab bar appears when a window has more than one tab)
 window-show-tab-bar = never
 
 # new-tab keybind (default is ctrl+shift+t)
 keybind = ctrl+alt+t=new_tab
+
+window-width = 250
+window-height = 64
