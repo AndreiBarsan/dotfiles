@@ -20,6 +20,7 @@
   bugfiles = !git log --name-only --format='' -i -E --grep='(bug|bugfix|fix|fixed|fixes|defect|regression|hotfix|broke)' --since='1 year ago' | sort | uniq -c | sort -nr
   monthly = !git log --since='1 year ago' --format='%ad' --date=format:'%Y-%m' | sort | uniq -c
   churn = !git log --format='' --name-only --diff-filter=AM --since='1 year ago' | sort | uniq -c | sort -nr | head -20
+	grab = "!f() { b=\"${1:?usage: git grab <branch> [remote]}\"; r=\"${2:-origin}\"; case \"$b\" in \"$r\"/*) b=\"${b#\"$r/\"}\";; esac; git fetch --no-tags \"$r\" \"+refs/heads/$b:refs/remotes/$r/$b\" || exit 1; if git show-ref --verify --quiet \"refs/heads/$b\"; then git branch -q --set-upstream-to=\"$r/$b\" \"$b\" && echo \"updated $r/$b; local branch $b already exists (git switch $b && git pull --ff-only)\"; else git branch --track \"$b\" \"$r/$b\" && echo \"created local branch $b tracking $r/$b (git switch $b to check it out)\"; fi; }; f"
 
 [pager]
   diff = delta
