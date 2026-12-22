@@ -1,0 +1,317 @@
+# Memory (global)
+
+Durable, **machine-agnostic** findings — reference when the topic comes up.
+Preferences live in AGENTS.md; this file is facts and proven techniques.
+Machine-specific state (what's installed where, upgrade history, local
+decisions) does NOT live here — it goes in that machine's local notes
+(marcel-linux: `~/work/ai-tools/notes/marcel-linux.md`, not in this repo).
+
+## OpenCode (V2)
+- Repo layout: `opencode.json` is a symlinked user file (keep uncommitted);
+  `cli.json` is a plain file in `~/.config/opencode` (not in the repo)
+- Keybinds have NO double-tap/repeat mechanism (only key, press/release,
+  `preventDefault`, `fallthrough`)
+- MCP V2 schema: `mcp.servers.<name>` with `type:"local"` + `command`;
+  top-level `mcp.<name>` is deprecated
+- npm `mcp-server-git` is dead (npm security-holder since 2026-08) → use
+  `mcp-git@0.0.4` (bin `mcp-git`)
+- MCP runtime: pin the exact node bin dir in the MCP server's config PATH —
+  the inherited PATH may resolve an older node first (hit live: node v18
+  ahead of v26)
+- Config changes hot-reload (TUI included) — never tell the user to restart
+- **Hard-disable all but local models:** top-level `policies` (V2 policy engine) —
+  `{ "action": "provider.use", "resource": "*", "effect": "deny" }` + an explicit
+  `{ "action": "provider.use", "resource": "<provider>", "effect": "allow" }`.
+  `resource: "*"` is the wildcard; verify live by checking the served model catalog
+  after reload (only the allowed provider should appear).
+- **Background-service model:** `opencode run` is a client that talks to a per-user
+  *managed service* (a background server). In current builds the port/password live
+  in `~/.config/opencode/service.json` (set via `opencode service set port <n>`);
+  runtime state (url/pid/password) is in `~/.local/state/opencode/service.json`.
+  `opencode serve --service` is the headless server form.
+- **Sandboxing gotcha (yolobox / docker, `--network host`):** the in-box managed
+  service and the host managed service both default to the same port (49374) → the
+  box's bind collides → in-box runs hang. Fix: give the box its own service port.
+- **yolobox `--opencode-config` re-copies host `~/.config/opencode/*` into the box on
+  EVERY launch**, overwriting the box's own `service.json` (wiping a box-local port).
+  Persisting a box-local port therefore means not using `--opencode-config`, or
+  re-asserting the port after each copy (a wrapper does this).
+- The in-box opencode can be a **different version** than the host's (hit: box v2.1.4
+  vs host v2.2.6) and its binary is minified JS — `strings` greps for mechanisms are
+  unreliable. Trust `--help` and live behavior, not binary strings.
+- **Compaction failure mode:** when the summary request exceeds the provider's
+  `limit.output`, the session hard-fails (`Session.StepFailedError: Compaction
+  summary reached the output token limit`) — there is NO auto-truncate or
+  re-compact. Mitigation knobs (docs: opencode.ai/docs/compaction): smaller
+  `compaction.keep.tokens` (less input to summarize), `compaction.buffer`
+  (e.g. `"25%"` — start compaction earlier, before context is fully full), and a
+  larger provider `limit.output` (headroom for the summary itself). With high
+  reasoning-effort local models, summaries burn output budget on thinking —
+  budget output accordingly.
+
+## glvnd / EGL under XWayland
+- glvnd honors ONLY the **double**-underscore env vars: `__EGL_VENDOR_LIBRARY_FILENAMES`,
+  `__GLX_VENDOR_LIBRARY_NAME`. The single-underscore forms are no-ops (verified via
+  `strings` on the glvnd lib).
+- Under XWayland + NVIDIA, GL apps that init EGL before GLX (e.g. xscreensaver's GL
+  savers) get dispatched by glvnd to the nvidia ICD, whose `libnvidia-egl-xlib`
+  **segfaults** on some drivers (580.178.04; kernel trap in dmesg).
+- Fix: force the mesa ICD for EGL →
+  `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json`.
+  Mesa EGL then fails *gracefully* ("failed to create dri2 screen" — benign warning)
+  and the app falls back to nvidia GLX, which renders fine under XWayland.
+
+## btrfs / storage
+- btrfs has **no native block dedup** (absent in btrfs-progs 6.17 / kernel 7.0).
+  Safe equivalent = file-level content dedup via reflinks (FICLONE). Pattern:
+  size-bucket → SHA-256 → replace duplicates with reflinked clones (never unlink;
+  preserve mode/atime/mtime); keep a hash DB (sqlite) so reruns are incremental;
+  exclude backup/immutable dirs; isolate per-file errors (RO snapshots, root-owned).
+- **Kernel 7.x changed the FICLONE `_IOC` layout**: now `_IOW(0x94,9,int)` =
+  0x40049409 (classic ≤6.x was 0x40940904). Tools that ioctl FICLONE by magic number
+  must try **both** (verified against local headers). FICLONERANGE = 0x4020940d.
+
+## GNOME / Wayland display
+- GNOME pins per-connector display modes in `~/.config/monitors.xml` (one
+  `<configuration>` per connector+layout ever applied; `DP-0..4` names shuffle with
+  the physical port). A pinned mode applies at the next login. Verify the *applied*
+  rate via D-Bus `org.gnome.Mutter.DisplayConfig` (`GetCurrentState` /
+  `GetResources`), NOT `xrandr` — under XWayland `xrandr` under-reports the mode list
+  (can show only ~60 Hz entries) and the Xauthority is the dotfile
+  `/run/user/UID/.mutter-Xwaylandauth.*` (a bare `ls | grep xwayland` misses it).
+- DisplayConfig D-Bus details: `busctl --user call` (session bus, not
+  system); `GetCurrentState` takes **no args** — passing a signature like
+  `"ii" 1 1` fails ("Type of message, (ii), does not match expected
+  type ()"). `who` does NOT list Wayland sessions (TTYs only) — use
+  `loginctl list-sessions` for seat/type.
+
+## Powerline
+- Canonical install = pipx venv (python 3.10 inside venv); script:
+  `script/install-powerline.sh`
+- **Empty-statusline root cause:** a STALE `powerline-daemon` from an old venv
+  keeps serving the abstract socket `@powerline-ipc-1000` and answering
+  empty. The `powerline` client is a compiled **C-ELF binary with a local
+  render fallback**: an *absent* daemon is fine (client renders locally),
+  but a *present* daemon is authoritative — a broken daemon poisons the
+  statusline. Kill the stale one; a fresh daemon renders.
+- **install-powerline.sh bug (fixed 2026-11-15):** the stale-kill loop
+  guarded kills with `!= *"$HOME/.local/share/pipx"*` — so it could *never*
+  replace a stale pipx daemon. Now kills unconditionally any python
+  entry-point daemon matching `*bin/powerline-daemon*` (daemon is stateless
+  → restart always safe) and waits ≤5 s for SIGTERM before the liveness
+  check.
+- Daemon lifecycle: `~/.tmux.conf` `run-shell "powerline-daemon -q"` at tmux
+  server start (+ tmux-continuum auto-resurrect) — self-heals after reboots;
+  no systemd unit.
+- Verify with the EXACT statusline invocation:
+  `env powerline tmux right -R pane_id=%N --width=200 -R width_adjust=100`
+  → ~750 B. `left` → **0 bytes by design** (default config's `tmux` section
+  is `{}`; left status is `#S` + colors, outside the hook).
+  `tmux display-message -p` does NOT execute `#()` commands — don't use it.
+
+## NVIDIA driver / Ubuntu
+- Ubuntu sunsets old driver branches: an old `nvidia-driver-XXX` metapackage
+  hard-`Depends:` on the current branch, so any update drags in the new
+  branch. No way to "stay on the old branch" via Ubuntu packages.
+- **Never `apt-get autoremove` right after nvidia-driver metapackage
+  surgery**: the only anchor protecting the stack is the manually installed
+  `nvidia-driver-XXX`. Once it goes away, `autoremove --purge` wipes the
+  entire stack (driver, dkms, X driver, even `dkms` itself). Before any
+  autoremove post-nvidia-surgery: `apt-mark showmanual | grep nvidia` +
+  `apt-get -s autoremove` and read the Remv lines.
+- Ubuntu LTS repos only ship LTSB + current new-feature branch.
+  `nvidia-driver-580` = 580.178.04 on jammy, noble AND resolute (same
+  upstream, verified 2026-11-14) ⇒ an LLM box can ride plain `apt upgrade`
+  across releases without metapackage surgery.
+- Branch cadence (endoflife.date/nvidia): **LTSB every ~3 yrs**
+  (470→535→580→620) + 1-yr-lifecycle NF branches in between. As of 2026-11:
+  R580 = current LTSB (EOL 2028-08-04); R590 EOL 2026-12-22; R620 = next
+  LTSB (EOL 2029-11-04).
+- Ubuntu does NOT track upstream point releases within a branch (repos pin
+  580.178.04 while upstream is at 580.196.07). Fine for an LLM-serving box;
+  only a real regression justifies jumping to a .run installer.
+- Orphaned `linux-headers-<old-kernel>` packages are often apt-mark manual →
+  autoremove won't clean them; optional manual purge.
+- LLM-serving VRAM budget: the display stack (Wayland compositor + driver +
+  refresh rate) consumes real VRAM, and its footprint can grow across driver
+  branches / refresh bumps — a context size that fit on an older branch can
+  OOM on a newer one (hit: `-c` 81920→76080→75000 drift across 580→595 +
+  120 Hz). Check `nvidia-smi` free VRAM before raising context; a
+  conservative `-c` is the safe default.
+
+## Ubuntu dist-upgrade (do-release-upgrade), observed 24.04 2026-11-14/15
+- Main sources → `ubuntu.sources` (deb822); every third-party `.list` renamed
+  to `.list.distUpgrade` (disabled); a new-release `.sources` twin generated
+  for PPAs.
+- Conffile prompt defaults to the distro version → audit after the upgrade
+  for functional losses (limit values, sysctl values, etc.) and restore from
+  a pre-upgrade /etc tarball.
+- The upgrade may purge old kernels it no longer supports (observed:
+  5.15.0-203-generic gone with no rc entry) — check `dkms status` after.
+
+## Ubuntu 26.04 "resolute" mass migration, observed 2026-11-15
+- **sudo is split**: C `sudo` keeps only aux tools (sudoedit, *.ws);
+  `sudo-rs` (Rust) is the real tool. `/usr/bin/sudo` is an
+  `update-alternatives` link installed by their **postinsts** (sudo-rs
+  priority 50 beats C 40) → in a half-migrated state (both `iU`) the binary
+  is simply missing from disk (`command not found: sudo`). Workaround: run
+  `/usr/bin/sudo-rs` directly (same sudoers/PAM); `apt -f install` restores
+  the link.
+- File conflicts during mass migration: old `libopenmpi3t64` vs new
+  `libopenmpi40` on `libmpi.so.40` with **no Replaces/Conflicts/Breaks**
+  metadata → dpkg hard-fails the unpack and apt aborts the whole run
+  **pre-configure** (hundreds of pkgs left `iU`/`it`). Fix: dpkg-level
+  remove of the old package's full reverse-dep closure, then `apt -f
+  install` (runs the pending configure in dependency order).
+- A strict single-shot `apt upgrade` won't chew a full LTS→LTS graph (820
+  pkgs "Not upgrading" with healthy index, no holds/pins): force the root
+  blocker (libc6), then repeat `apt full-upgrade` passes until only
+  Pro-gated ESM leftovers remain.
+- **apt 3.2.x's default solver is all-or-nothing**: `APT::Solver "3.0"`
+  (new default on 26.04) bails on the ENTIRE transaction if one package is
+  unsolvable (hit live: 1 pkg killed all 389). Workaround:
+  `apt -o APT::Solver=internal …` (legacy solver, per-pkg decisions), then
+  fix the one package.
+- **26.04 `ubuntu-session` is Wayland-only**: no X11 session option ships
+  (no `xsessions`/`x11-sessions` dirs) → first post-upgrade login lands on
+  Wayland, no `.dmrc` needed; NVIDIA works out of the box (modeset=1 via
+  stock modprobe conf).
+- GNOME 50 dropped DING: old `gnome-shell-extension-*` packages (incl.
+  desktop-icons-ng) are gone from 26.04 repos; the Ubuntu replacements were
+  consolidated into ONE package, `gnome-shell-ubuntu-extensions` (Provides:
+  ubuntu-dock, desktop-icons-ng, appindicator, ubuntu-tiling-assistant) —
+  it installs automatically during the upgrade wave.
+- **Do NOT bulk-rm "orphan" dirs under /usr/share/gnome-shell/extensions/
+  after a release upgrade** (hit live 26.04): a consolidated/replaced
+  package may still own them, and they simply don't match the old
+  `gnome-shell-extension-*` package names. Verify ownership first —
+  `dpkg -S <dir>` / full-system `dpkg -V` — before rm'ing; repair with
+  `apt install --reinstall <pkg>` if already done.
+
+## dracut (26.04 initrd tool — replaced initramfs-tools)
+- `dracut --regenerate-all` scans every dir under `/usr/lib/modules`.
+  Zombie trees from long-purged kernels (after several LTS upgrades; `rc`
+  kernel pkgs leave depmod-regenerated `modules.*` indexes with no .ko)
+  produce a libkmod parse-error wall and hard failures. Clean up first:
+  rm orphan `/usr/lib/modules/<ver>` dirs + `apt purge` the `rc` `linux-*`
+  pkgs.
+- Won't overwrite an existing initrd without `--force`.
+- Logs to **stderr** and is **silent on success** → run `dracut … 2>&1 |
+  tee log`; empty log + fresh initrd timestamps = success.
+- "Can't write to /boot/efi/<hash>/<kernel>" = its EFI-UKI-install step
+  (doesn't mkdir the ESP dir). Red herring on machines that boot
+  shim → GRUB → classic vmlinuz+initrd (no UKI) — verify with
+  `find /boot/efi` + `grub.cfg` before chasing it.
+
+## ufw (host firewall)
+- ufw gates **inbound only** (default input policy DROP, output ACCEPT);
+  conntrack auto-allows ESTABLISHED/RELATED replies to your own outbound
+  flows → any *client* app is unaffected (browser HTTPS, **DoH** — it's
+  just outbound HTTPS, git, apt, mDNS discovery). Only *inbound listeners*
+  need rules; check `ss -tlnp` + `ss -ulnp` first.
+- Source-restricted rules are what a hardened sshd can't do:
+  `ufw allow from <lan-subnet> to any port <p> proto tcp` (SSH from LAN
+  only). Tailscale's tailscale0 passes through ufw like any interface —
+  inbound from the tailnet (100.64.0.0/10) needs its own rule when enabled.
+- Known-impact edges: WebRTC P2P may degrade to TURN relay (calls still
+  work); docker + FORWARD=DROP fight (add per-published-port rules when
+  containers run); `sudo ufw disable` is instant rollback (rules persist in
+  `/etc/ufw/user.rules`); `sudo ufw logging on` drops rejects to syslog for
+  diagnosis. Non-root can't even read `ufw status`.
+
+## Linux / tooling gotchas
+- zswap counter semantics (kernel without ZSWAP_STATS/ZSMALLOC_STAT, e.g.
+  Ubuntu 6.8): `stored_pages` works (needs sudo — /sys/kernel/debug/zswap is
+  mode 700); `pswpin`/`pswpout` stay 0 for zswap pages; no `zswap*` in
+  /proc/vmstat; `pool_*`/`entries` are n/a. `swapon --show` USED does include
+  zswap-resident pages. `MADV_PAGEOUT=21` is correct on x86_64 (an earlier
+  EINVAL was a ctypes artifact — use raw C).
+- zswap params live in `/sys/module/zswap/parameters/` on recent kernels —
+  NOT under `/proc/sys`, so `sysctl.d` can't persist them; use a oneshot
+  systemd service.
+- `sudo printf ... >> /etc/file` fails (Permission denied): the `>>` is
+  performed by the USER's shell, not by sudo. Use `printf ... | sudo tee -a`.
+- apt (2.8.x) has NO `--exclude` CLI flag. Correct form:
+  `apt -o 'APT::Get::Exclude="pat1 pat2"' upgrade` (space-separated patterns,
+  quoted value).
+- After any large *scripted* apt transaction, check the `Commandline:` line
+  in `/var/log/apt/history.log` — quoting bugs make excludes/flags silently
+  no-op (hit live 2026-11-14: copy-paste dropped the inner quotes, option
+  split into two argv tokens, excluded nothing).
+- zsh shell wrapper mangles `[[ ]]` in one-liners → write multi-line scripts
+  (see AGENTS.md)
+- zsh one-liners: unquoted `===`-style separators trigger `=cmd` expansion
+  (`zsh:1: == not found`) and abort the whole line — quote separators.
+- zsh: a **non-matching unquoted glob aborts the whole line** (`zsh:1: no
+  matches found: ...`) — quote the pattern, or `setopt null_glob` in scripts.
+- `swapon --show=NAME,USED` unsupported — use bare `swapon --show`
+- `... | head` masks the real exit code — capture to a file, check rc
+- `comm`/`join` assume **byte (C) collation**: piping `sort` output in a
+  UTF-8 locale makes `comm` fail "file is not in sorted order" → use
+  `LC_ALL=C sort` on both inputs (or avoid sorting: `diff` two stable
+  chronological logs directly).
+- `dmesg` denied as non-root (Operation not permitted)
+- pgrep/pkill self-match: bracket trick `powerline[-]daemon` in manual
+  commands
+- Zig build: system integrations toggle via `-fsys=<name>` /
+  `-fno-sys=<name>` (`zig build -h`), NOT `-D<name>`
+- `apt-cache rdepends --installed <pkg>` only covers the **binary** name —
+  dependents on `Provides:` virtuals are missed. Before any surgical
+  `dpkg --remove`, also rdepends-check each Provides virtual (or compute the
+  closure iteratively). Hit live 2026-11-15: 6 libhdf5-openmpi packages
+  depended on the `libopenmpi3` virtual that binary-name rdepends hid.
+- apt **skips its entire configure phase if any unpack fails** → hundreds
+  of pkgs left `iU`/`it`, resolver locked (even `remove --simulate`
+  errors). Escape: dpkg-level remove of the conflicting package, then
+  `apt -f install`.
+- Big apt ops: full-screen confirmation dialogs **break under `tee`**
+  (killed one op mid-transaction) → run without tee; read
+  `/var/log/dpkg.log` + `/var/log/apt/history.log` afterwards.
+- Ubuntu initrds (noble AND resolute, observed 2026-11) are **multi-part
+  cpio**: an early section (CPU microcode) concatenated with the main
+  archive. `cpio -t < initrd` lists only the first part (≈5 entries) and
+  stops at the first TRAILER — use `unmkinitramfs <img> <dir>` (no `-o`
+  flag on older versions) for the full tree. Note: nvidia GPU `.ko` files
+  are NOT in a standard initrd (root is on NVMe) — they load from
+  `/lib/modules` after root mount, identically for every kernel.
+- **Keep a process stack alive across a GDM/desktop restart:** before
+  `systemctl stop gdm`, move the app-scope PIDs into a fresh cgroup under a
+  long-lived unit (mkdir under `user@UID.service/app.slice/`, write PIDs to
+  its `cgroup.procs`), stop the desktop, reattach. Caveat: with
+  `linger=no`, `user@UID.service` dies when the last TTY logs out — keep a
+  TTY logged in (or `loginctl enable-linger`) before long absences.
+- Verify config changes via the tool's **effective** config query (e.g.
+  `ghostty +show-config`), not from memory or an earlier doc bullet — a
+  setting believed added can be absent from the real file (lost in a
+  rewrite; hit: "keybind added via extension" with no extension ever
+  backing it).
+
+## SVG rasterization (pixel-exact verification)
+- ImageMagick's `magick`/`convert` SVG rendering is **approximate**: its
+  internal renderer drops stroke-only `<path>` elements (stroke-drawn
+  elements silently vanish) — never use it to visually verify SVGs.
+- Pixel-exact: `rsvg-convert` (`sudo apt install librsvg2-bin`):
+  `rsvg-convert in.svg -o out.png`.
+- Zero-install equivalent, also pixel-exact:
+  `uvx --from cairosvg cairosvg in.svg -o out.png -b '#0d1117'` — the CLI
+  takes a positional input + `-o` (bare `cairosvg in.svg out.svg` fails).
+
+## llama.cpp (unified 1.x CLI)
+- Subcommands are `llama serve` / `llama cli` — NOT `llama-cli`/`llama-server`
+  (those are separate binaries in the release tarball; the single-file 1.x build
+  uses subcommands). `llama cli -p "prompt"` runs one-shot and prints
+  `[ Prompt: X t/s | Generation: Y t/s ]`.
+- `llama cli` internally binds a transient loopback port during generation
+  (harmless — shows in `ss -tlnp` with the llama PID; don't mistake it for a
+  server).
+- CPU-only 27B Q4_K_XL on 16 cores ≈ 0.1 t/s generation (2.2 t/s prompt) →
+  at this scale, GPU-or-nothing; CPU is only for smoke tests, not inference.
+
+## GGUF (v3) format
+- GGUF v3 is all little-endian **including the u64 string lengths**; 24-byte
+  header. Empirically pinned by parsing a 17.7 GB model with a hand-rolled
+  Python reader (worked first-try after the u64 fix). ggml_type map (partial):
+  F32=0, BF16=30, Q4_K=12, Q5_K=13, Q6_K=14, IQ4_XS=23.
+- A drop-in model check = compare tensor count + the MTP head names
+  (`blk.N.nextn.*`) against a known-good local model; if the tensor layout
+  matches, flags like `--spec-type draft-mtp` carry over unchanged.
